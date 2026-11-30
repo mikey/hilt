@@ -83,6 +83,14 @@ NOR image and hands off execution to it.
 ./tests/target/run-qemu-boot.sh
 ```
 
+CI runs this test on every change, against a prebuilt QEMU that is published
+as a release by the CI of the QEMU branch. The same build can be used locally:
+
+```sh
+curl -sSfL https://github.com/tenstorrent-riscv-software/qemu/releases/download/tt-atlantis-latest/qemu-tt-atlantis-x86_64.tar.xz | tar -xJ
+QEMU_BUILD=$PWD/qemu-tt-atlantis ./tests/target/run-qemu-boot.sh
+```
+
 The test passes once the HILT boot stage prints `HILT: complete` on the RCPU
 console, which it does just before it hands off to the platform firmware. The
 placeholder platform firmware, built when the `platform-fw` option is not set,
