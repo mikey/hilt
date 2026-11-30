@@ -83,8 +83,11 @@ before handing off execution to HILT.
 ./tests/target/run-qemu-boot.sh
 ```
 
-The test passes once HILT hands off to the platform firmware, so the NOR image
-must be built with the `platform-fw` option.
+QEMU is run with semihosting enabled. The placeholder platform firmware, built
+when the `platform-fw` option is not set, uses it to make QEMU exit with status
+0 once HILT has handed off to it. The test passes on that exit, and fails if
+QEMU exits with another status or is still running after `TIMEOUT` seconds
+(default 60). A `platform-fw` binary has to exit QEMU the same way to pass.
 
 To test with the HILT bootrom image instead of ZSBL:
 
