@@ -73,23 +73,25 @@ meson test -C build-host
 
 ### Boot test on QEMU
 
-The generated NOR image can be tested on the `tt-atlantis` machine on
-the Tenstorrent QEMU fork. It requires a QEMU build at ../out/qemu; set
-`QEMU_BUILD` to use a build somewhere else. By default, the ZSBL
-(qemu/pc-bios/tt-zsbl) will boot first and load HILT from the nor image
-before handing off execution to HILT.
+The generated NOR image can be tested on the `tt-atlantis` machine of the
+Tenstorrent QEMU fork. It requires a QEMU build at ../out/qemu; set
+`QEMU_BUILD` to use a build somewhere else. The HILT bootrom image,
+`build/hilt-rom.bin`, is loaded into the RCPU boot ROM. It loads HILT from the
+NOR image and hands off execution to it.
 
 ```sh
 ./tests/target/run-qemu-boot.sh
 ```
 
-The test passes once HILT hands off to the platform firmware, so the NOR image
-must be built with the `platform-fw` option.
+The test passes once the HILT boot stage prints `HILT: complete` on the RCPU
+console, which it does just before it hands off to the platform firmware. The
+placeholder platform firmware, built when the `platform-fw` option is not set,
+is enough.
 
-To test with the HILT bootrom image instead of ZSBL:
+To boot a different RCPU boot ROM image, set `BOOTROM` to a raw binary:
 
 ```sh
-BOOTROM=build/hilt-rom.bin tests/target/run-qemu-boot.sh
+BOOTROM=/path/to/bootrom.bin tests/target/run-qemu-boot.sh
 ```
 
 ## Contributing
