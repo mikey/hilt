@@ -138,6 +138,7 @@ if meson.is_cross_build()
     'src/drivers/serial/uart_dw_16550.c',
     'src/drivers/spi/dwc_ssi.c',
     'src/drivers/flash/spi_nor.c',
+    'src/drivers/mmc/sdhci.c',
     'src/platform/atlantis.c',
     'src/main.c',
     'src/timer.c',
