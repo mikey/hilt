@@ -75,14 +75,21 @@ meson test -C build-host
 
 ### Boot test on QEMU
 
-The generated NOR image can be tested on the `tt-atlantis` machine of the
-Tenstorrent QEMU fork. It requires a QEMU build at ../out/qemu; set
-`QEMU_BUILD` to use a build somewhere else. The HILT bootrom image,
+The generated NOR and SD card images can be tested on the `tt-atlantis`
+machine of the Tenstorrent QEMU fork. It requires a QEMU build at ../out/qemu;
+set `QEMU_BUILD` to use a build somewhere else. The HILT bootrom image,
 `build/hilt-rom.bin`, is loaded into the RCPU boot ROM. It loads HILT from the
-NOR image and hands off execution to it.
+boot medium and hands off execution to it. The test boots from the NOR image
+and then from the SD card image.
 
 ```sh
 ./tests/target/run-qemu-boot.sh
+```
+
+Set `BOOT_MODES` to test only one of them:
+
+```sh
+BOOT_MODES=sd ./tests/target/run-qemu-boot.sh
 ```
 
 CI runs this test on every change, against a prebuilt QEMU that is published
@@ -93,7 +100,7 @@ curl -sSfL https://github.com/tenstorrent-riscv-software/qemu/releases/download/
 QEMU_BUILD=$PWD/qemu-tt-atlantis ./tests/target/run-qemu-boot.sh
 ```
 
-The test passes once the HILT boot stage prints `HILT: complete` on the RCPU
+A boot passes once the HILT boot stage prints `HILT: complete` on the RCPU
 console, which it does just before it hands off to the platform firmware. The
 placeholder platform firmware, built when the `platform-fw` option is not set,
 is enough.
