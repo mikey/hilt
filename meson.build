@@ -139,6 +139,7 @@ if meson.is_cross_build()
     'src/drivers/spi/dwc_ssi.c',
     'src/drivers/flash/spi_nor.c',
     'src/drivers/mmc/sdhci.c',
+    'src/drivers/mmc/sd_card.c',
     'src/platform/atlantis.c',
     'src/main.c',
     'src/timer.c',
