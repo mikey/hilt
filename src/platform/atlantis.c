@@ -7,10 +7,13 @@
 #include <errno.h>
 #include <mmio.h>
 #include <stdio.h>
+#include <string.h>
 #include <timer.h>
 #include <drivers/uart_dw_16550.h>
 #include <drivers/dwc_ssi.h>
 #include <drivers/spi_nor.h>
+#include <drivers/sdhci.h>
+#include <drivers/sd_card.h>
 #include <console.h>
 #include <image/boot_image.h>
 #include <image/simg.h>
@@ -367,8 +370,18 @@ static uint64_t qspi_clock_frequency(void)
     return boot_settings.frequency;
 }
 
+/*
+ * The SD clock is divided from the HSIO card clock. The bootrom leaves the
+ * HSIO clocks in bypass on an SD boot, which makes it the oscillator.
+ */
+static uint64_t sdio_clock_frequency(void)
+{
+    return boot_settings.frequency;
+}
+
 #define UART0_BASE 0x48100000U
 #define QSPI0_BASE 0x4A000000U
+#define SDIO0_BASE 0xB4020000U
 
 /*
  * clock ceiling for the NOR flash. The bootrom uses 25MHz which is reduced to
@@ -377,6 +390,9 @@ static uint64_t qspi_clock_frequency(void)
  */
 #define QSPI_MAX_SCLK_HZ 25000000U
 #define QSPI_FIFO_DEPTH  256
+
+/* Default speed mode, which every SD card supports. */
+#define SD_MAX_CLK_HZ    25000000U
 
 static uint32_t get_boot_mode(void)
 {
@@ -508,6 +524,90 @@ static int load_image_nor(const struct boot_image *image, uint32_t *entry)
     return rc ? rc : shutdown_rc;
 }
 
+static struct sdhci sdhci;
+static struct sd_card sd_card;
+
+/*
+ * Images are read into place a byte range at a time. Only whole blocks can be
+ * read from the card, so the end of a range that stops part way through a
+ * block goes through this buffer.
+ */
+static uint8_t sd_bounce[SD_BLOCK_SIZE];
+
+static int load_sd_image(void *ctx, uint32_t off, void *buf, size_t len)
+{
+    const struct sd_card *card = ctx;
+    size_t blocks = len / SD_BLOCK_SIZE;
+    size_t tail = len % SD_BLOCK_SIZE;
+    uint64_t lba = off / SD_BLOCK_SIZE;
+    int rc;
+
+    /* Every image starts on a block boundary. */
+    if (off % SD_BLOCK_SIZE) {
+        return -EINVAL;
+    }
+
+    if (blocks) {
+        rc = sd_card_read_blocks(card, lba, buf, blocks);
+        if (rc) {
+            return rc;
+        }
+    }
+    if (tail) {
+        rc = sd_card_read_blocks(card, lba + blocks, sd_bounce, 1);
+        if (rc) {
+            return rc;
+        }
+        memcpy((uint8_t *)buf + blocks * SD_BLOCK_SIZE, sd_bounce, tail);
+    }
+    return 0;
+}
+
+static int sd_init(struct sdhci *host, struct sd_card *card)
+{
+    int rc;
+
+    rc = sdhci_init(host, SDIO0_BASE, sdio_clock_frequency());
+    if (rc) {
+        return rc;
+    }
+
+    rc = sd_card_init(card, host, SD_MAX_CLK_HZ);
+    if (rc) {
+        /* The controller is up even though no card answered. */
+        sdhci_shutdown(host);
+        return rc;
+    }
+    printf("Initialized %u MB SD card, %u Hz clock\n",
+           (unsigned int)(card->blocks >> 11), (unsigned int)host->clk_hz);
+    return 0;
+}
+
+/*
+ * The SIMGs are at the same offsets on the SD card as they are in NOR flash.
+ * This holds until HILT can find them through the partition table.
+ */
+static int load_image_sd(const struct boot_image *image, uint32_t *entry)
+{
+    int rc, shutdown_rc;
+
+    /* Shutting the controller down powers the card off, so start over. */
+    rc = sd_init(&sdhci, &sd_card);
+    if (rc) {
+        printf("SD init failed rc=%d\n", rc);
+        return rc;
+    }
+
+    rc = boot_image_load_image(image, &load_sd_image, &sd_card, entry);
+    if (rc) {
+        printf("failed to load boot_images from SD rc=%d\n", rc);
+    }
+
+    /* shutdown the SD controller even if the load failed */
+    shutdown_rc = sdhci_shutdown(&sdhci);
+    return rc ? rc : shutdown_rc;
+}
+
 int platform_atlantis_load_boot_image(const struct boot_image *image,
                                       uint32_t *entry)
 {
@@ -516,11 +616,17 @@ int platform_atlantis_load_boot_image(const struct boot_image *image,
         return -EINVAL;
     }
 
-    if (get_boot_mode() == SOC_RCPU_BOOT_MODE_SEL_NOR) {
+    switch (get_boot_mode()) {
+    case SOC_RCPU_BOOT_MODE_SEL_NOR:
         rc = load_image_nor(image, entry);
-    } else {
-        /* Only NOR boot is currently supported in HILT */
+        break;
+    case SOC_RCPU_BOOT_MODE_SEL_SD:
+        rc = load_image_sd(image, entry);
+        break;
+    default:
+        /* UART boot is not supported in HILT yet */
         rc = -EINVAL;
+        break;
     }
 
     return rc;
