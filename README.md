@@ -59,6 +59,8 @@ Build outputs are produced in the build/ directory:
 - `platform-fw.simg` - a simg of the `platform-fw` binary, or of a
    placeholder binary if none is given
 - `nor.img` - 32 MiB NOR flash image holding the simgs
+- `sd.img` - 32 MiB SD card image holding the simgs, at the same offsets as
+   in the NOR image
 - `hilt-rom.bin` / `hilt-rom.elf` - bootrom image
 - `hilt-rom_h.hex` / `hilt-rom_l.hex` - bootrom memory files for HAPS
 

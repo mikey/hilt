@@ -247,6 +247,17 @@ if meson.is_cross_build()
     depend_files: files('src/include/platform/layout.h'),
     build_by_default: true,
   )
+
+  # SD card image. The SIMGs are at the same offsets as in the NOR image until
+  # the partition layout of an SD card is defined.
+  hilt_sd = custom_target(
+    'sd.img',
+    input: [mknor, nor_simgs],
+    output: 'sd.img',
+    command: [python, '@INPUT0@', '-o', '@OUTPUT@', nor_simgs],
+    depend_files: files('src/include/platform/layout.h'),
+    build_by_default: true,
+  )
 else
   # ---- host unit tests ----
   simg_lib = static_library(
